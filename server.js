@@ -6,13 +6,11 @@ import formRoutes from './routes/formRoutes.js';
 import { setupWebSocket } from './websocket/audioHandler.js';
 import dotenv from "dotenv";
 
+dotenv.config();
+
 const app = express();
 const server = createServer(app);
 const PORT = process.env.PORT || 3001;
-
-
-dotenv.config();
-
 
 // Middleware
 app.use(cors());
@@ -31,6 +29,15 @@ app.get('/health', (req, res) => {
 
 // Setup WebSocket for voice
 setupWebSocket(server);
+
+// Global error handlers to prevent crashes
+process.on('uncaughtException', (err) => {
+    console.error('⚠️ Uncaught Exception:', err.message);
+});
+
+process.on('unhandledRejection', (reason) => {
+    console.error('⚠️ Unhandled Rejection:', reason);
+});
 
 server.listen(PORT, () => {
     console.log(`✅ Server running on http://localhost:${PORT}`);

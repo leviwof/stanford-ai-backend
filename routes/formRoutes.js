@@ -8,14 +8,12 @@ router.post('/submit-form/', (req, res) => {
     try {
         const { name, email, message } = req.body;
 
-        // Validation
         if (!name || !email || !message) {
             return res.status(400).json({
                 error: 'All fields (name, email, message) are required'
             });
         }
 
-        // Email format validation
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(email)) {
             return res.status(400).json({ error: 'Invalid email format' });
@@ -47,20 +45,5 @@ router.get('/form-entries/', (req, res) => {
         res.status(500).json({ error: 'Internal server error' });
     }
 });
-
-router.put('/update-form/:id', (req, res) => {
-    const { name, email, message } = req.body;
-    const { id } = req.params;
-
-    db.run(
-        `UPDATE form_entries SET name=?, email=?, message=? WHERE id=?`,
-        [name, email, message, id],
-        function (err) {
-            if (err) return res.status(500).json(err);
-            res.json({ success: true });
-        }
-    );
-});
-
 
 export default router;

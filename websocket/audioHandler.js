@@ -1,81 +1,57 @@
 import { WebSocketServer } from 'ws';
-import { speechToText } from '../audio/speechToText.js';
 import { generateAIResponse } from '../services/aiService.js';
+
+const SYSTEM_PROMPT = `You are Ivy, a warm and insightful Stanford essay brainstorming AI assistant. Help students craft compelling essays about their goals and why Stanford. Keep responses concise (2-3 sentences). Ask follow-up questions to deepen the conversation.`;
 
 export function setupWebSocket(server) {
     const wss = new WebSocketServer({ server, path: '/voice' });
 
     wss.on('connection', (ws) => {
         console.log('🎤 Voice client connected');
-        console.log("VOICE SOCKET CONNECTED");
 
-        let isProcessing = false;
+        const history = [{ role: 'system', content: SYSTEM_PROMPT }];
 
         ws.on('message', async (data, isBinary) => {
-            console.log("MESSAGE RECEIVED:", isBinary ? "BINARY" : data.toString());
-
-
-            // ---------- TEXT MESSAGE (chat input) ----------
-            if (!isBinary) {
+            // Skip binary audio for now (echo it back for demo)
+            if (isBinary) {
                 try {
-                    const msg = JSON.parse(data.toString());
-
-                    if (msg.type === "USER_TEXT") {
-
-                        // echo user message
-                        ws.send(JSON.stringify({
-                            type: "USER_TEXT",
-                            text: msg.text
-                        }));
-
-                        // generate AI response
-                        const aiReply = await generateAIResponse(msg.text);
-                        console.log("AI REPLY:", aiReply);
-
-                        ws.send(JSON.stringify({
-                            type: "AI_TEXT",
-                            text: aiReply
-                        }));
-                    }
-
-                } catch (err) {
-                    console.error("Text processing error:", err);
-                }
-
+                    setTimeout(() => {
+                        if (ws.readyState === ws.OPEN) {
+                            ws.send(data, { binary: true });
+                        }
+                    }, 100);
+                } catch (e) { /* ignore */ }
                 return;
             }
 
-            // ---------- AUDIO MESSAGE (voice) ----------
-            if (isBinary && !isProcessing) {
-                isProcessing = true;
+            // Handle text messages
+            try {
+                const msg = JSON.parse(data.toString());
 
-                try {
-                    // speech → text
-                    const text = await speechToText(data);
+                if (msg.type === 'USER_TEXT' && msg.text?.trim()) {
+                    history.push({ role: 'user', content: msg.text.trim() });
 
-                    ws.send(JSON.stringify({
-                        type: "USER_TEXT",
-                        text
-                    }));
+                    const aiReply = await generateAIResponse(msg.text.trim(), history);
+                    history.push({ role: 'assistant', content: aiReply });
 
-                    // AI reasoning
-                    const aiReply = await generateAIResponse(text);
-
-                    console.log("AI REPLY:", aiReply);
-                    ws.send(JSON.stringify({
-                        type: "AI_TEXT",
-                        text: aiReply
-                    }));
-
-                } catch (err) {
-                    console.error("Voice processing error:", err);
+                    if (ws.readyState === ws.OPEN) {
+                        ws.send(JSON.stringify({ type: 'AI_TEXT', text: aiReply }));
+                    }
                 }
-
-                isProcessing = false;
+            } catch (err) {
+                console.error('Message error:', err.message);
+                // Send a fallback even on error
+                if (ws.readyState === ws.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'AI_TEXT',
+                        text: "That's interesting! Can you tell me more about how this connects to your Stanford aspirations?"
+                    }));
+                }
             }
         });
 
         ws.on('close', () => console.log('🔇 Voice client disconnected'));
+        ws.on('error', (err) => console.error('WS error:', err.message));
     });
 
     console.log('✅ WebSocket voice pipeline ready');
